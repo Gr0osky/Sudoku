@@ -1,4 +1,6 @@
+// main ocr logic
 #include "opencv2/core.hpp"
+#include "opencv2/core/hal/interface.h"
 #include "opencv2/core/types.hpp"
 #include "opencv2/geometry/2d.hpp"
 #include "opencv2/imgproc.hpp"
@@ -25,12 +27,18 @@ int main(){
     tes->SetVariable("tessedit_char_whitelist", "123456789");
     tes->SetPageSegMode(tesseract::PSM_SINGLE_CHAR);
 
-    Mat img = imread("./test/test.jpg", IMREAD_COLOR);
+    Mat img = imread("./test/test2.jpg", IMREAD_COLOR);
+    bool HighRes = (img.cols > 1000);
+    cout << HighRes << endl;
+
+    int blurSize = HighRes ? 21 : 5;
+    int morphSizeH = HighRes ? 40 : 15;
+    int morphSizeV = HighRes ? 40 : 15;
     Mat gray;
     cvtColor(img, gray, COLOR_BGR2GRAY); // this converts the original cololred image to gray
-    GaussianBlur(gray, gray, Size(21, 21), 0, 0); // adds blur to smooth out edges
+    GaussianBlur(gray, gray, Size(blurSize, blurSize), 0, 0); // adds blur to smooth out edges
     Mat bin;
-    adaptiveThreshold(gray, bin, 255, ADAPTIVE_THRESH_GAUSSIAN_C, THRESH_BINARY_INV, 51, 12); // turns the image into 0s and 1s (or 0 or 255) (or black or white, whatever u like)
+    adaptiveThreshold(gray, bin, 255, ADAPTIVE_THRESH_GAUSSIAN_C, THRESH_BINARY_INV, HighRes ? 51 : 15, 12); // turns the image into 0s and 1s (or 0 or 255) (or black or white, whatever u like)
     // copyMakeBorder(bin, bin, 20, 20, 20, 20, BORDER_CONSTANT, Scalar(0));
     // cout << bin.rows << " " << bin.cols << endl; These are for testing purposes if we want to check borders.
 
@@ -109,129 +117,128 @@ int main(){
     warpPerspective(bin, warped, perspTrans, Size(height, width));
     Mat debugimg = warped.clone();
 
-    // clustering algorith mthat didnt work, ill try to work upon this.
     // // This is a histogram graphing technique as specified in the openCV cpp documentation,
     // // in this we store count of all the points lying on ith row in rowProjections[i] and that
     // // of all the points lying on jth column in columnProjections[j].
-    // vector<int> rowProjections(450);
-    // vector<int> columnProjections(450);
+    vector<int> rowProjections(450);
+    vector<int> columnProjections(450);
 
-    // // horizontal line extraction
-    // Mat horizontal;
-    // Mat horizontalKernel = getStructuringElement(MORPH_RECT, Size(40, 1));
-    // morphologyEx(warped, horizontal, MORPH_OPEN, horizontalKernel);
+    // horizontal line extraction
+    Mat horizontal;
+    Mat horizontalKernel = getStructuringElement(MORPH_RECT, Size(morphSizeH, 1));
+    morphologyEx(warped, horizontal, MORPH_OPEN, horizontalKernel);
 
-    // // same for vertical lines
-    // Mat vertical;
-    // Mat verticalKernel = getStructuringElement(MORPH_RECT, Size(1,40));
-    // morphologyEx(warped, vertical, MORPH_OPEN, verticalKernel);
+    // same for vertical lines
+    Mat vertical;
+    Mat verticalKernel = getStructuringElement(MORPH_RECT, Size(1,morphSizeV));
+    morphologyEx(warped, vertical, MORPH_OPEN, verticalKernel);
 
-    // for(int i = 0; i < 450; i++){
-    //     for(int j = 0; j < 450; j++){
-    //          if(horizontal.at<uchar>(i,j) > 0){
-    //              rowProjections[i]++;
-    //          }
-    //          if(vertical.at<uchar>(i,j) > 0){
-    //              columnProjections[j]++;
-    //          }
-    //     }
-    // }
-
-    // bool insideCluster = false;
-    // int maxVal = 0; // maximum value row/col for each cluster
-    // int maxVali = 0;
-    // vector<int> rowGridLines; // stores row number of each row Line
-    // vector<int> colGridLines;
-    // // horizontal
-    // for(int i = 0; i < 450; i++){
-    //     if(rowProjections[i] > 50){
-    //         insideCluster = true;
-    //         maxVal = max(maxVal, rowProjections[i]);
-    //         if(maxVal == rowProjections[i]){
-    //             maxVali = i;
-    //         }
-    //     }
-    //     else{
-    //         if(insideCluster == true){
-    //             rowGridLines.push_back(maxVali);
-
-    //         }
-    //         maxVal = 0;
-    //         maxVali = 0;
-    //         insideCluster = false;
-    //     }
-    // }
-    // if(insideCluster){
-    //     rowGridLines.push_back(maxVali);
-    // }
-    // // veritcal
-    // insideCluster = false;
-    // maxVal = 0;
-    // maxVali = 0;
-    // for(int i = 0; i < 450; i++){
-    //     if(columnProjections[i] > 90){
-    //         insideCluster = true;
-    //         maxVal = max(maxVal, columnProjections[i]);
-    //         if(maxVal == columnProjections[i]){
-    //             maxVali = i;
-    //         }
-    //     }
-    //     else{
-    //         if(insideCluster == true){
-    //             colGridLines.push_back(maxVali);
-    //         }
-    //         maxVal = 0;
-    //         maxVali = 0;
-    //         insideCluster = false;
-    //     }
-
-    // }
-    // if(insideCluster){
-    //     colGridLines.push_back(maxVali);
-    // }
-    // cout << "Horizontal Projections: \n";
-    // for(int i = 0; i < 450; i++){
-    //     if(rowProjections[i] > 0){
-    //         cout << i << ": " << rowProjections[i] << '\n';
-    //     }
-    // }
-    // cout << "Vertical Projections: \n";
-    // for(int i = 0; i < 450; i++){
-    //     if(columnProjections[i] > 0){
-    //         cout << i << ": " << columnProjections[i] << '\n';
-    //     }
-    // }
-    // cout << "Hoirzontal max: " << *max_element(rowProjections.begin(), rowProjections.end()) << endl;
-    // cout << "Vertical max: " << *max_element(columnProjections.begin(), columnProjections.end()) << endl;
-    // cout << "count check: " << rowGridLines.size() << ' ' << colGridLines.size() << '\n';
-    // if(rowGridLines.size() != 10 || colGridLines.size() != 10){
-    //     cerr << "couldnt find proper grids" << endl;
-    //     tes->End();
-    //     delete tes;
-    //     return 1;
-    // }
-
-    // simple division into 50-50 px divisions (quite approximate)
-    vector<int> rowGridLines(10);
-    vector<int> colGridLines(10);
-    for(int i = 0; i < 10; i++){
-        rowGridLines[i] = i*50;
-        colGridLines[i] = i*50;
+    for(int i = 0; i < 450; i++){
+        for(int j = 0; j < 450; j++){
+             if(horizontal.at<uchar>(i,j) > 0){
+                 rowProjections[i]++;
+             }
+             if(vertical.at<uchar>(i,j) > 0){
+                 columnProjections[j]++;
+             }
+        }
     }
+
+    vector<int> rowGridLines;
+    vector<int> colGridLines;
+
+    // this is a approximation based on the fact that in the provided image even after perspective transformation,
+    // the grid lines would still lie at 50 +- c where c is a reasonable constant (12 in this case below) distance from each other
+    // , which can  be selected via trial and error.
+    // horizontal
+    for(int i = 0; i < 10; i++){
+        int expected = i*50;
+        int start = max(0, expected - 12);
+        int end = min(449, expected + 12);
+
+        int best = expected;
+        int maxVal = -1;
+
+        // peak
+        int pStart = -1;
+        int pEnd = -1;
+        for(int j = start; j <= end; j++){
+            if(rowProjections[j] > 20){
+                if(pStart == -1) pStart = j;
+                pEnd = j;
+            }
+        }
+        best = (pStart != -1 && pEnd != -1) ? (pStart + pEnd)/2 : best;
+        rowGridLines.push_back(best);
+    }
+
+    // vertical
+    for(int i = 0; i < 10; i++){
+        int expected = i*50;
+        int start = max(0, expected - 12);
+        int end = min(449, expected + 12);
+        int best = expected;
+        // peak
+        int pStart = -1;
+        int pEnd = -1;
+        for(int j = start; j <= end; j++){
+            if(columnProjections[j] > 20){
+                if(pStart == -1) pStart = j;
+                pEnd = j;
+            }
+        }
+        best = (pStart != -1 && pEnd != -1) ? (pStart + pEnd)/2 : best;
+        colGridLines.push_back(best);
+    }
+
     // extracting cell
     for(int i = 0; i < 9; i++){
         for(int j = 0; j < 9; j++){
-            int inset = 4;
+            int inset = HighRes ? 4 : 2;
             Rect cell(colGridLines[j]+inset, rowGridLines[i]+inset, (colGridLines[j+1]-colGridLines[j])-(2*inset), (rowGridLines[i+1] - rowGridLines[i]) - (2*inset));
             rectangle(debugimg, cell, Scalar(128), 1);
             Mat digitCell = warped(cell);
-            Mat ocrCell;
-            bitwise_not(digitCell, ocrCell);
             int count = countNonZero(digitCell); // for white cells
-            if(count < 40){ // in case of empty cell
+            if(count < 20){ // in case of empty cell
                 sudoku[i][j] = 0;
                 continue;
             }
+            int kernelSize = digitCell.cols/12;
+            if(kernelSize%2 == 0){
+                kernelSize++; // to make it odd
+            }
+            Mat closedCell;
+            Mat closeKernel = getStructuringElement(MORPH_RECT, Size(kernelSize,kernelSize));
+            morphologyEx(digitCell, closedCell, MORPH_CLOSE, closeKernel);
+
+
+
+            // cropping to digit only
+            Mat digitOnlyCell = Mat::zeros(closedCell.size(), CV_8UC1);
+            vector<vector<Point>> cellContours;
+            vector<Vec4i> hierarchy;
+            findContours(closedCell, cellContours, hierarchy, RETR_CCOMP, CHAIN_APPROX_SIMPLE);
+            if(cellContours.empty()){
+                sudoku[i][j] = 0;
+                continue;
+            }
+
+            for(int k=0; k < cellContours.size(); k++){
+                double area = contourArea(cellContours[k]);
+                if(hierarchy[k][3] < 0 && area > 15){
+                    int color = 255;
+                    drawContours(digitOnlyCell, cellContours, k, Scalar(color), FILLED);
+                }
+                else if(hierarchy[k][3] >= 0 && area > 1){
+                    int color = 0;
+                    drawContours(digitOnlyCell, cellContours, k, Scalar(color), FILLED);
+                }
+            }
+
+
+            Mat ocrCell;
+            bitwise_not(digitOnlyCell, ocrCell);
+
 
             // reading cell using tesseract
             tes->SetImage(ocrCell.data, ocrCell.cols, ocrCell.rows, 1, ocrCell.step);
