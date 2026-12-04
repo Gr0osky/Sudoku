@@ -1,8 +1,9 @@
 #include "opencv2/core.hpp"
-#include "opencv2/core/base.hpp"
 #include "opencv2/core/types.hpp"
 #include "opencv2/geometry/2d.hpp"
 #include "opencv2/imgproc.hpp"
+#include <algorithm>
+#include <cstring>
 #include <iostream>
 #include <tesseract/publictypes.h>
 #include <vector>
@@ -15,15 +16,16 @@ using namespace tesseract;
 
 int main(){
 
+    // the sudoku board
     vector<vector<int>> sudoku(9, vector<int>(9));
 
-    // for character recognition
+    // for character recognition (initialisation)
     TessBaseAPI *tes = new TessBaseAPI();
     tes->Init(NULL, "eng");
     tes->SetVariable("tessedit_char_whitelist", "123456789");
     tes->SetPageSegMode(tesseract::PSM_SINGLE_CHAR);
 
-    Mat img = imread("./test/test2.jpg", IMREAD_COLOR);
+    Mat img = imread("./test/test.jpg", IMREAD_COLOR);
     Mat gray;
     cvtColor(img, gray, COLOR_BGR2GRAY); // this converts the original cololred image to gray
     GaussianBlur(gray, gray, Size(21, 21), 0, 0); // adds blur to smooth out edges
@@ -44,7 +46,7 @@ int main(){
     Mat output = img.clone();
     drawContours(output, contours, -1, Scalar(0, 255, 0), 2); // displays contours as green, we can display output using imshow to see the contours.
 
-    int largesti = 0; // stores index of largest contour
+    int largesti = 0; // stores index of largest contour (closed figures)
     double largestA = 0; // area of largest contour
 
     for(int i = 0; i < contours.size(); i++){
@@ -63,7 +65,7 @@ int main(){
 
     // basic algorithm for finiding edge points of the contour so that it can be rotated using getPerpectiveTransform() function
     // By basic intuition or analysing the coordinates in an image,
-    // we fine that topLeft point has minimum x+y and bottomRight has maximum
+    // we find that topLeft point has minimum x+y and bottomRight has maximum
     // similarly topRight has maximum x-y and bottomLeft has minimum
     int maxS = -999999999;
     Point topLi;
@@ -101,39 +103,151 @@ int main(){
 
     Mat perspTrans = getPerspectiveTransform(srcPoints, dstPoints); // rotates img so a straight image can be feeded to tesseract ocr
 
+    // maintaining separate images (binary one warped (opened ) for checking whether cell is empty)
+    // and the warped (gray) to be fed to tesseract
     Mat warped;
-    warpPerspective(opened, warped, perspTrans, Size(height, width)); // crops
+    warpPerspective(bin, warped, perspTrans, Size(height, width));
+    Mat debugimg = warped.clone();
 
-    int cellW = warped.cols/9;
-    int cellH = warped.rows/9;
+    // clustering algorith mthat didnt work, ill try to work upon this.
+    // // This is a histogram graphing technique as specified in the openCV cpp documentation,
+    // // in this we store count of all the points lying on ith row in rowProjections[i] and that
+    // // of all the points lying on jth column in columnProjections[j].
+    // vector<int> rowProjections(450);
+    // vector<int> columnProjections(450);
 
+    // // horizontal line extraction
+    // Mat horizontal;
+    // Mat horizontalKernel = getStructuringElement(MORPH_RECT, Size(40, 1));
+    // morphologyEx(warped, horizontal, MORPH_OPEN, horizontalKernel);
+
+    // // same for vertical lines
+    // Mat vertical;
+    // Mat verticalKernel = getStructuringElement(MORPH_RECT, Size(1,40));
+    // morphologyEx(warped, vertical, MORPH_OPEN, verticalKernel);
+
+    // for(int i = 0; i < 450; i++){
+    //     for(int j = 0; j < 450; j++){
+    //          if(horizontal.at<uchar>(i,j) > 0){
+    //              rowProjections[i]++;
+    //          }
+    //          if(vertical.at<uchar>(i,j) > 0){
+    //              columnProjections[j]++;
+    //          }
+    //     }
+    // }
+
+    // bool insideCluster = false;
+    // int maxVal = 0; // maximum value row/col for each cluster
+    // int maxVali = 0;
+    // vector<int> rowGridLines; // stores row number of each row Line
+    // vector<int> colGridLines;
+    // // horizontal
+    // for(int i = 0; i < 450; i++){
+    //     if(rowProjections[i] > 50){
+    //         insideCluster = true;
+    //         maxVal = max(maxVal, rowProjections[i]);
+    //         if(maxVal == rowProjections[i]){
+    //             maxVali = i;
+    //         }
+    //     }
+    //     else{
+    //         if(insideCluster == true){
+    //             rowGridLines.push_back(maxVali);
+
+    //         }
+    //         maxVal = 0;
+    //         maxVali = 0;
+    //         insideCluster = false;
+    //     }
+    // }
+    // if(insideCluster){
+    //     rowGridLines.push_back(maxVali);
+    // }
+    // // veritcal
+    // insideCluster = false;
+    // maxVal = 0;
+    // maxVali = 0;
+    // for(int i = 0; i < 450; i++){
+    //     if(columnProjections[i] > 90){
+    //         insideCluster = true;
+    //         maxVal = max(maxVal, columnProjections[i]);
+    //         if(maxVal == columnProjections[i]){
+    //             maxVali = i;
+    //         }
+    //     }
+    //     else{
+    //         if(insideCluster == true){
+    //             colGridLines.push_back(maxVali);
+    //         }
+    //         maxVal = 0;
+    //         maxVali = 0;
+    //         insideCluster = false;
+    //     }
+
+    // }
+    // if(insideCluster){
+    //     colGridLines.push_back(maxVali);
+    // }
+    // cout << "Horizontal Projections: \n";
+    // for(int i = 0; i < 450; i++){
+    //     if(rowProjections[i] > 0){
+    //         cout << i << ": " << rowProjections[i] << '\n';
+    //     }
+    // }
+    // cout << "Vertical Projections: \n";
+    // for(int i = 0; i < 450; i++){
+    //     if(columnProjections[i] > 0){
+    //         cout << i << ": " << columnProjections[i] << '\n';
+    //     }
+    // }
+    // cout << "Hoirzontal max: " << *max_element(rowProjections.begin(), rowProjections.end()) << endl;
+    // cout << "Vertical max: " << *max_element(columnProjections.begin(), columnProjections.end()) << endl;
+    // cout << "count check: " << rowGridLines.size() << ' ' << colGridLines.size() << '\n';
+    // if(rowGridLines.size() != 10 || colGridLines.size() != 10){
+    //     cerr << "couldnt find proper grids" << endl;
+    //     tes->End();
+    //     delete tes;
+    //     return 1;
+    // }
+
+    // simple division into 50-50 px divisions (quite approximate)
+    vector<int> rowGridLines(10);
+    vector<int> colGridLines(10);
+    for(int i = 0; i < 10; i++){
+        rowGridLines[i] = i*50;
+        colGridLines[i] = i*50;
+    }
     // extracting cell
     for(int i = 0; i < 9; i++){
         for(int j = 0; j < 9; j++){
-            Rect cell(j*cellW, i*cellH, cellW, cellH);
-            Mat cellMat = warped(cell);
-
-            Rect digitOnlyRect(5,5,cellW-10,cellH-10);
-            Mat digitCell = cellMat(digitOnlyRect);
-
+            int inset = 4;
+            Rect cell(colGridLines[j]+inset, rowGridLines[i]+inset, (colGridLines[j+1]-colGridLines[j])-(2*inset), (rowGridLines[i+1] - rowGridLines[i]) - (2*inset));
+            rectangle(debugimg, cell, Scalar(128), 1);
+            Mat digitCell = warped(cell);
+            Mat ocrCell;
+            bitwise_not(digitCell, ocrCell);
             int count = countNonZero(digitCell); // for white cells
-            if(count < 30){ // in case of empty cell
+            if(count < 40){ // in case of empty cell
                 sudoku[i][j] = 0;
                 continue;
             }
 
             // reading cell using tesseract
-            tes->SetImage(digitCell.data, digitCell.cols, digitCell.rows, 1, digitCell.step);
+            tes->SetImage(ocrCell.data, ocrCell.cols, ocrCell.rows, 1, ocrCell.step);
             char* outText = tes->GetUTF8Text();
 
-            if(outText != nullptr && strlen(outText) > 0){
-                char newchr = outText[0];
-                if(newchr >= '1' && newchr <= '9'){
-                    sudoku[i][j] = newchr - '0';
+            if(outText != nullptr){
+                if(strlen(outText) > 0){
+                    char newchr = outText[0];
+                    if(newchr >= '1' && newchr <= '9'){
+                        sudoku[i][j] = newchr - '0';
+                    }
+                    else{
+                        sudoku[i][j] = 0;
+                    }
                 }
-                else{
-                    sudoku[i][j] = 0;
-                }
+
                 delete[] outText;
             }
             else{
@@ -151,7 +265,7 @@ int main(){
 
     namedWindow("Opened", WINDOW_NORMAL);
     resizeWindow("Opened", 1200, 800);
-    imshow("Opened", warped);
+    imshow("Opened", debugimg);
     while(true){
         int key = waitKey(0);
 
