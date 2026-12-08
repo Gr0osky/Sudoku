@@ -3,22 +3,28 @@
 import "dart:ffi";
 import "dart:io";
 
-typedef solverNative = Void Function(Pointer<Int32> grid);
-typedef solverDart = void Function(Pointer<Int32> grid);
+import 'package:ffi/ffi.dart';
 
-typedef genNative = Int32 Function(Int32 diff, Pointer<Int32> grid);
-typedef genDart = int Function(int diff, Pointer<Int32> grid);
+typedef SolverNative = Void Function(Pointer<Int32> grid);
+typedef SolverDart = void Function(Pointer<Int32> grid);
+
+typedef GenNative = Int32 Function(Int32 diff, Pointer<Int32> grid);
+typedef GenDart = int Function(int diff, Pointer<Int32> grid);
+
+typedef OcrNative = Int32 Function(Pointer<Utf8> imgPath, Pointer<Int32> grid);
+typedef OcrDart = int Function(Pointer<Utf8> imgPath, Pointer<Int32> grid);
 
 class Sudokuffi {
   Sudokuffi._() : _lib = _openLibrary();
   static final Sudokuffi inst = Sudokuffi._();
   final DynamicLibrary _lib;
-  late final solverDart solve = _lib.lookupFunction<solverNative, solverDart>(
+  late final SolverDart solve = _lib.lookupFunction<SolverNative, SolverDart>(
     'main_solver',
   );
-  late final genDart gen = _lib.lookupFunction<genNative, genDart>(
+  late final GenDart gen = _lib.lookupFunction<GenNative, GenDart>(
     'main_reader',
   );
+  late final OcrDart ocr = _lib.lookupFunction<OcrNative, OcrDart>('main_ocr');
   static DynamicLibrary _openLibrary() {
     if (Platform.isLinux) {
       return DynamicLibrary.open('lib/logic/build/libsudoku.so');

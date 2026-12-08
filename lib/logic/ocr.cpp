@@ -16,7 +16,14 @@ using namespace std;
 using namespace cv;
 using namespace tesseract;
 
-int main(){
+extern "C" int main_ocr(const char* imgPath, int* grid){
+    if(!imgPath || !grid){
+        return 0;
+    }
+
+    for(int i = 0; i < 81; i++){
+        grid[i] = 0;
+    }
 
     // the sudoku board
     vector<vector<int>> sudoku(9, vector<int>(9));
@@ -27,7 +34,12 @@ int main(){
     tes->SetVariable("tessedit_char_whitelist", "123456789");
     tes->SetPageSegMode(tesseract::PSM_SINGLE_CHAR);
 
-    Mat img = imread("./test/test5.jpg", IMREAD_COLOR);
+    Mat img = imread(imgPath, IMREAD_COLOR);
+    if(img.empty()){
+        tes->End();
+        delete tes;
+        return 0;
+    }
     bool HighRes = (img.cols > 1000);
     cout << HighRes << endl;
 
@@ -57,6 +69,11 @@ int main(){
     // finds contours (all closed figures)
     vector<vector<Point>> contours;
     findContours(opened, contours, RETR_EXTERNAL, CHAIN_APPROX_SIMPLE);
+    if(contours.empty()){
+        tes->End();
+        delete tes;
+        return 0;
+    }
     Mat output = img.clone();
     drawContours(output, contours, -1, Scalar(0, 255, 0), 2); // displays contours as green, we can display output using imshow to see the contours.
 
@@ -269,24 +286,14 @@ int main(){
         }
     }
 
-    for(auto &i : sudoku){
-        for(auto &j: i){
-            cout << j << " ";
-        }
-        cout << endl;
-    }
-
-    namedWindow("Opened", WINDOW_NORMAL);
-    resizeWindow("Opened", 1200, 800);
-    imshow("Opened", debugimg);
-    while(true){
-        int key = waitKey(0);
-
-        if(key==27){ // escape
-            break;
+    for(int i = 0; i < 9; i++){
+        for(int j = 0; j < 9; j++){
+            grid[i*9+j] = sudoku[i][j];
         }
     }
+
+
     tes->End();
     delete tes;
-    destroyAllWindows();
+    return 1; //success!
 }

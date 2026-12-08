@@ -1,6 +1,8 @@
 // the window where the solver.cpp solves the puzzle for you
 import 'dart:ffi';
 
+import 'package:file_picker/file_picker.dart';
+
 import 'ffi.dart';
 
 import 'package:ffi/ffi.dart';
@@ -23,6 +25,7 @@ class _SolverWindowState extends State<SolverWindow> {
     super.dispose();
   }
 
+  bool scanning = false;
   int boardVer = 0;
   List<List<Color>> cellColor = List.generate(
     9,
@@ -51,21 +54,6 @@ class _SolverWindowState extends State<SolverWindow> {
     }
     return board;
   }
-
-  // final List<String> lines = output.split('\n');
-  // for (String line in lines) {
-  //   final List<String> row = [];
-  //   final List<String> numbers = line.trim().split(RegExp(r'\s+'));
-
-  //   for (String numStr in numbers) {
-  //     if (numStr.isNotEmpty) {
-  //       row.add(numStr);
-  //     }
-  //   }
-  //   newboard.add(row);
-  // }
-
-  // return newboard;
 
   Widget build(BuildContext context) {
     return Scaffold(
@@ -367,6 +355,7 @@ class _SolverWindowState extends State<SolverWindow> {
                         for (int i = 0; i < 9; i++) {
                           for (int j = 0; j < 9; j++) {
                             board[i][j] = "";
+                            cellColor[i][j] = Colors.white;
                           }
                         }
 
@@ -374,6 +363,76 @@ class _SolverWindowState extends State<SolverWindow> {
                       });
                     },
                     child: Text("Clear all"),
+                  ),
+                  FilledButton.tonal(
+                    onPressed: () async {
+                      if (scanning) return;
+                      setState(() => scanning = true);
+                      try {
+                        final PlatformFile? file = await FilePicker.pickFile(
+                          type: FileType.image,
+                        );
+                        if (!mounted) return;
+                        if (file == null) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text("No image selected")),
+                          );
+                          return;
+                        }
+                        final String? path = file.path;
+                        if (path == null) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text("Couldnt get image file path"),
+                            ),
+                          );
+                          return;
+                        }
+                        final Pointer<Utf8> pathPtr = path.toNativeUtf8();
+                        int ran = 0;
+                        try {
+                          ran = Sudokuffi.inst.ocr(pathPtr, gridPtr);
+                        } finally {
+                          calloc.free(pathPtr);
+                        }
+                        if (!mounted) return;
+                        if (ran == 0) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text("Failed to scan Sudoku grid"),
+                            ),
+                          );
+                          return;
+                        }
+                        setState(() {
+                          for (int i = 0; i < 9; i++) {
+                            for (int j = 0; j < 9; j++) {
+                              int val = gridPtr[i * 9 + j];
+                              board[i][j] = (val >= 1 && val <= 9)
+                                  ? val.toString()
+                                  : "";
+                              cellColor[i][j] = Colors.white;
+                            }
+                          }
+                          boardVer++;
+                        });
+                      } catch (e) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text("Couldnt pick img: $e")),
+                        );
+                      } finally {
+                        if (mounted) {
+                          setState(() => scanning = false);
+                        }
+                      }
+                    },
+                    child: scanning
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Text('Scan Image'),
                   ),
                 ],
               ),
