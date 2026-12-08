@@ -1,7 +1,14 @@
 // the window where you generate a puzzle for yourself
-import "dart:io";
+
+import 'dart:ffi';
+
+import 'ffi.dart';
+
+import 'package:ffi/ffi.dart';
 
 import "package:material_ui/material_ui.dart";
+
+final Pointer<Int32> gridPtr = calloc<Int32>(81);
 
 class GenerateWindow extends StatefulWidget {
   const GenerateWindow({super.key});
@@ -11,6 +18,12 @@ class GenerateWindow extends StatefulWidget {
 }
 
 class _GenerateWindowState extends State<GenerateWindow> {
+  @override
+  void dispose() {
+    calloc.free(gridPtr);
+    super.dispose();
+  }
+
   int? _diff = 1;
   int boardVer = 0;
 
@@ -27,28 +40,15 @@ class _GenerateWindowState extends State<GenerateWindow> {
   ];
   List<String> allowed = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
 
-  // reads the values printed by reader.cpp, by breaking input into lines and reaching numbers from the lines
+  // reads the values printed by reader.cpp
   Future<List<List<String>>> boardRead(int? diff) async {
-    final printed = await Process.run('./lib/logic/reader', [diff.toString()]);
-
-    if (printed.exitCode != 0) {
-      throw Exception(printed.stderr);
-    }
-
-    final String output = printed.stdout.toString().trim();
-    final List<List<String>> board = [];
-    final List<String> lines = output.split('\n');
-
-    for (String line in lines) {
-      final List<String> row = [];
-      final List<String> numbers = line.trim().split(RegExp(r'\s+'));
-
-      for (String numStr in numbers) {
-        if (numStr.isNotEmpty) {
-          row.add(numStr);
-        }
+    Sudokuffi.inst.gen(_diff ?? 1, gridPtr);
+    for (int i = 0; i < 9; i++) {
+      for (int j = 0; j < 9; j++) {
+        board[i][j] = (gridPtr[i * 9 + j] == 0)
+            ? ""
+            : gridPtr[i * 9 + j].toString();
       }
-      board.add(row);
     }
     return board;
   }
@@ -82,7 +82,7 @@ class _GenerateWindowState extends State<GenerateWindow> {
                   return Row(
                     mainAxisAlignment: .center,
                     children: List.generate(board[i].length, (j) {
-                      final bool edit = (board[i][j].trim() == "0");
+                      final bool edit = (board[i][j].trim() == "");
                       final bool boldBorderT = ((i == 3) || (i == 6));
                       final bool boldBorderB = (i == 2) || (i == 5);
                       final bool boldBorderL = ((j == 3) || (j == 6));

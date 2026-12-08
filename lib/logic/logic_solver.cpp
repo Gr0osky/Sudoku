@@ -1,4 +1,5 @@
 // solves a given sudoku
+#include <cstdint>
 #include <vector>
 #include <iostream>
 using namespace std;
@@ -96,25 +97,21 @@ void solver(vector<vector<int>> &board, int curRow, int curCol, bool &solFound){
 
 }
 
-int main(){
+extern "C" void main_solver(int32_t gridPtr[]){
     bool solFound = false;
     vector<vector<int>> board(9, vector<int>(9));
 
     for(int i = 0; i < 9; i++){
         for(int j = 0; j < 9; j++){
-            cin >> board[i][j];
+            board[i][j] = gridPtr[i*9+j];
         }
     }
 
     solver(board, 0, 0, solFound);
 
-    // printing solutions
     for(int i = 0; i < 9; i++){
         for(int j = 0; j < 9; j++){
-            cout << board[i][j] << " ";
+            gridPtr[i*9+j] = board[i][j];
         }
-        cout << endl;
     }
-
-    return 0;
 }

@@ -1,8 +1,13 @@
 // the window where the solver.cpp solves the puzzle for you
-import "dart:io";
-import "dart:convert";
+import 'dart:ffi';
+
+import 'ffi.dart';
+
+import 'package:ffi/ffi.dart';
 
 import "package:material_ui/material_ui.dart";
+
+final Pointer<Int32> gridPtr = calloc<Int32>(81);
 
 class SolverWindow extends StatefulWidget {
   const SolverWindow({super.key});
@@ -12,8 +17,13 @@ class SolverWindow extends StatefulWidget {
 }
 
 class _SolverWindowState extends State<SolverWindow> {
-  int boardVer = 0;
+  @override
+  void dispose() {
+    calloc.free(gridPtr);
+    super.dispose();
+  }
 
+  int boardVer = 0;
   List<List<Color>> cellColor = List.generate(
     9,
     (i) => List.generate(9, (j) => Colors.white),
@@ -26,44 +36,37 @@ class _SolverWindowState extends State<SolverWindow> {
 
   // first sends input to logic_solver.cpp then waits and reads the output
   Future<List<List<String>>> cppCom(List<List<String>> board) async {
-    final process = await Process.start("./lib/logic/logic_solver", []);
-    final List<List<String>> newboard = [];
-    final List<List<String>> zero = List.generate(
-      9,
-      (i) => List.generate(
-        9,
-        (j) => (board[i][j].trim() == "") ? "0" : board[i][j],
-      ),
-    );
-    for (final row in zero) {
-      process.stdin.writeln(row.join(" "));
-    }
-    await process.stdin.close();
-
-    final String output = await utf8.decodeStream(process.stdout);
-    final String errors = await utf8.decodeStream(process.stderr);
-
-    if (errors.isNotEmpty) {
-      print("Cpp Error: \n$errors");
-    }
-
-    final List<String> lines = output.split('\n');
-    for (String line in lines) {
-      final List<String> row = [];
-      final List<String> numbers = line.trim().split(RegExp(r'\s+'));
-
-      for (String numStr in numbers) {
-        if (numStr.isNotEmpty) {
-          row.add(numStr);
-        }
+    for (int i = 0; i < 9; i++) {
+      for (int j = 0; j < 9; j++) {
+        gridPtr[i * 9 + j] = board[i][j].isEmpty ? 0 : int.parse(board[i][j]);
       }
-      newboard.add(row);
     }
-
-    return newboard;
+    Sudokuffi.inst.solve(gridPtr);
+    for (int i = 0; i < 9; i++) {
+      for (int j = 0; j < 9; j++) {
+        board[i][j] = gridPtr[i * 9 + j] == 0
+            ? ""
+            : gridPtr[i * 9 + j].toString();
+      }
+    }
+    return board;
   }
 
-  @override
+  // final List<String> lines = output.split('\n');
+  // for (String line in lines) {
+  //   final List<String> row = [];
+  //   final List<String> numbers = line.trim().split(RegExp(r'\s+'));
+
+  //   for (String numStr in numbers) {
+  //     if (numStr.isNotEmpty) {
+  //       row.add(numStr);
+  //     }
+  //   }
+  //   newboard.add(row);
+  // }
+
+  // return newboard;
+
   Widget build(BuildContext context) {
     return Scaffold(
       body: Column(
@@ -299,10 +302,11 @@ class _SolverWindowState extends State<SolverWindow> {
                             Navigator.of(context, rootNavigator: true).pop();
                           }
                         }
+                        bool solvable = true;
                         // validating if board was solvable or no
                         for (int i = 0; i < 9; i++) {
                           for (int j = 0; j < 9; j++) {
-                            if (board[i][j] == "0") {
+                            if (board[i][j] == "") {
                               showDialog(
                                 context: context,
                                 barrierDismissible: false,
@@ -339,7 +343,12 @@ class _SolverWindowState extends State<SolverWindow> {
                                   );
                                 },
                               );
+                              solvable = false;
+                              break;
                             }
+                          }
+                          if (!solvable) {
+                            break;
                           }
                         }
                       }

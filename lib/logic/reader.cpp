@@ -1,4 +1,5 @@
 // reads puzzles from puzzles.bin and feeds to generate_window.dart in the windows folder.
+#include <cstdint>
 #include <vector>
 #include <ios>
 #include <iostream>
@@ -40,12 +41,9 @@ void makePuzzle(vector<vector<int>> &board, mt19937 &gen, int diff){
 
 
 
-int main(int argc, char* argv[]){
+extern "C" int main_reader(int diff, int32_t gridPtr[]){
 
-    int diff = 1; // default easy
-    if(argc > 1){
-        diff = stoi(argv[1]);
-    }
+
 
     ifstream inFile("./lib/data/puzzles.bin", ios::in | ios::binary);
     if(!inFile){
@@ -54,7 +52,6 @@ int main(int argc, char* argv[]){
     }
 
     vector<vector<int>> board(9, vector<int>(9));
-
     random_device rd;
     mt19937 gen(rd());
     uniform_int_distribution<> randDist(0,9); //inclusive
@@ -68,16 +65,12 @@ int main(int argc, char* argv[]){
         inFile.read(reinterpret_cast<char*>(board[i].data()), 9*sizeof(int));
     }
     inFile.close();
-
     makePuzzle(board, gen, diff);
 
-    for(vector<int> row: board){
-        for(int n: row){
-            cout << n << " ";
+    for(int i = 0; i < 9; i++){
+        for(int j = 0; j < 9; j++){
+            gridPtr[i*9+j] = board[i][j];
         }
-        cout << endl;
     }
-
-
-
+    return 0;
 }

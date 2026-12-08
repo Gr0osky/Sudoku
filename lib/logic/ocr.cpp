@@ -27,16 +27,18 @@ int main(){
     tes->SetVariable("tessedit_char_whitelist", "123456789");
     tes->SetPageSegMode(tesseract::PSM_SINGLE_CHAR);
 
-    Mat img = imread("./test/test2.jpg", IMREAD_COLOR);
+    Mat img = imread("./test/test5.jpg", IMREAD_COLOR);
     bool HighRes = (img.cols > 1000);
     cout << HighRes << endl;
 
     int blurSize = HighRes ? 21 : 5;
-    int morphSizeH = HighRes ? 40 : 15;
-    int morphSizeV = HighRes ? 40 : 15;
+    int morphSize = HighRes ? 40 : 15;
     Mat gray;
     cvtColor(img, gray, COLOR_BGR2GRAY); // this converts the original cololred image to gray
-    GaussianBlur(gray, gray, Size(blurSize, blurSize), 0, 0); // adds blur to smooth out edges
+    if(HighRes){
+        GaussianBlur(gray, gray, Size(blurSize, blurSize), 0, 0); // adds blur to smooth out edgess
+    }
+
     Mat bin;
     adaptiveThreshold(gray, bin, 255, ADAPTIVE_THRESH_GAUSSIAN_C, THRESH_BINARY_INV, HighRes ? 51 : 15, 12); // turns the image into 0s and 1s (or 0 or 255) (or black or white, whatever u like)
     // copyMakeBorder(bin, bin, 20, 20, 20, 20, BORDER_CONSTANT, Scalar(0));
@@ -45,9 +47,13 @@ int main(){
     // opening image (to fill gaps, without this, the binary image might have some gaps in the sudoku grid lines which makes it harder to detect for the below contour algorihtms)
     Mat kernel = getStructuringElement(MORPH_RECT, Size(11,1));
     Mat temp, opened;
-    dilate(bin, temp, kernel, Point(-1, -1), 2);
-    erode(temp, opened, kernel, Point(-1, -1), 2);
-
+    if(HighRes){
+        dilate(bin, temp, kernel, Point(-1, -1), 2);
+        erode(temp, opened, kernel, Point(-1, -1), 2);
+    }
+    else{
+        opened = bin.clone();
+    }
     // finds contours (all closed figures)
     vector<vector<Point>> contours;
     findContours(opened, contours, RETR_EXTERNAL, CHAIN_APPROX_SIMPLE);
@@ -125,12 +131,12 @@ int main(){
 
     // horizontal line extraction
     Mat horizontal;
-    Mat horizontalKernel = getStructuringElement(MORPH_RECT, Size(morphSizeH, 1));
+    Mat horizontalKernel = getStructuringElement(MORPH_RECT, Size(morphSize, 1));
     morphologyEx(warped, horizontal, MORPH_OPEN, horizontalKernel);
 
     // same for vertical lines
     Mat vertical;
-    Mat verticalKernel = getStructuringElement(MORPH_RECT, Size(1,morphSizeV));
+    Mat verticalKernel = getStructuringElement(MORPH_RECT, Size(1,morphSize));
     morphologyEx(warped, vertical, MORPH_OPEN, verticalKernel);
 
     for(int i = 0; i < 450; i++){
